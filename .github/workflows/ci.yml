@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Setup Android SDK build-tools
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android build-tools & platform
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "build-tools;36.0.0" "platforms;android-36"
+
+      - name: Build .rvp patch bundle
+        run: ./gradlew --no-daemon :patches:buildRvp
+
+      - name: Verify bundle with revanced-cli
+        run: |
+          java -jar build/revanced-cli/revanced-cli-6.0.0-all.jar \
+            list-patches -p patches/build/libs/gdiscover-revanced-*.rvp -b --options --packages

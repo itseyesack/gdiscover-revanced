@@ -1,0 +1,84 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.0.0)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android build-tools & platform
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "build-tools;36.0.0" "platforms;android-36"
+
+      - name: Determine release version
+        id: ver
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          VER="${TAG#v}"
+          NOW="$(date -u +%Y-%m-%dT%H:%M:%S)"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "created_at=$NOW" >> "$GITHUB_OUTPUT"
+
+      - name: Build .rvp patch bundle
+        run: ./gradlew --no-daemon :patches:buildRvp -PreleaseVersion="${{ steps.ver.outputs.version }}"
+
+      - name: Verify bundle with revanced-cli
+        run: |
+          java -jar build/revanced-cli/revanced-cli-6.0.0-all.jar \
+            list-patches -p "patches/build/libs/gdiscover-revanced-${{ steps.ver.outputs.version }}.rvp" -b --options --packages
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          RVP="patches/build/libs/gdiscover-revanced-${{ steps.ver.outputs.version }}.rvp"
+          gh release create "${{ steps.ver.outputs.tag }}" "$RVP" \
+            --title "gdiscover-revanced ${{ steps.ver.outputs.tag }}" \
+            --notes "ReVanced patch bundle for side-by-side Google App Discover (-1) integration via ReVanced GmsCore. Works with ReVanced Manager 2.6+ and revanced-cli 6.0+." \
+            || gh release upload "${{ steps.ver.outputs.tag }}" "$RVP" --clobber
+
+      - name: Update patches-bundle.json on main for ReVanced Manager auto-updates
+        run: |
+          TAG="${{ steps.ver.outputs.tag }}"
+          VER="${{ steps.ver.outputs.version }}"
+          CREATED="${{ steps.ver.outputs.created_at }}"
+          URL="https://github.com/${{ github.repository }}/releases/download/${TAG}/gdiscover-revanced-${VER}.rvp"
+          git fetch origin main
+          git checkout main
+          cat <<EOF > patches-bundle.json
+          {
+            "version": "${TAG}",
+            "created_at": "${CREATED}",
+            "description": "Allow third-party launchers + ReVanced GmsCore support for side-by-side Google App Discover (-1) integration.",
+            "download_url": "${URL}"
+          }
+          EOF
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add patches-bundle.json
+          git diff --cached --quiet || (git commit -m "chore: update patches-bundle.json for ${TAG}" && git push origin main)
