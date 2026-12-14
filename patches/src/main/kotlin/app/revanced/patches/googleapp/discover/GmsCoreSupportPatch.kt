@@ -31,8 +31,13 @@ private val renamedPermissions = mutableMapOf<String, String>()
 private val gmsVendorGroupIdOption = stringOption(
     key = "gmsCoreVendorGroupId",
     default = "app.revanced",
+    values = mapOf(
+        "ReVanced GmsCore" to "app.revanced",
+        "microG GmsCore (upstream / ROM)" to "com.google",
+        "Vanced microG" to "com.mgoogle",
+    ),
     title = "GmsCore vendor group ID",
-    description = "The vendor group ID of the installed GmsCore / MicroG package (e.g. app.revanced for ReVanced GmsCore).",
+    description = "The vendor group ID of your GmsCore / microG installation (app.revanced for ReVanced GmsCore, com.google for upstream microG GmsCore).",
     required = true,
 )
 
@@ -40,7 +45,7 @@ private val targetPackageNameOption = stringOption(
     key = "packageName",
     default = "app.revanced.android.googlequicksearchbox",
     title = "Package name",
-    description = "Package name for the side-by-side cloned Google Discover provider.",
+    description = "Package name for the side-by-side Google Discover provider.",
     required = true,
 )
 
@@ -48,7 +53,7 @@ private val discoverOnlyModeOption = booleanOption(
     key = "discoverOnly",
     default = true,
     title = "Discover-only mode",
-    description = "Hides the duplicate launcher icon and strips Assistant/Voice/Hotword/Widget components so only the Discover (-1) overlay runs alongside stock Google App.",
+    description = "Hides duplicate launcher icons and strips Assistant/Voice/Hotword/Widget components so only the Discover (-1) overlay runs alongside stock Google App.",
     required = true,
 )
 
@@ -91,17 +96,23 @@ private val gmsCoreManifestPatch = resourcePatch(
             val application = manifest.firstChildElement("application")
                 ?: throw PatchException("Missing <application> in AndroidManifest.xml")
 
+            val isRenamingPackage = newPkg != oldPkg
+
             // 1. Qualify all relative component class names BEFORE changing manifest package
-            qualifyNameAttr(application, "android:name", oldPkg)
-            for (el in application.childElements()) {
-                qualifyNameAttr(el, "android:name", oldPkg)
-                if (el.tagName == "activity-alias") {
-                    qualifyNameAttr(el, "android:targetActivity", oldPkg)
+            if (isRenamingPackage) {
+                qualifyNameAttr(application, "android:name", oldPkg)
+                for (el in application.childElements()) {
+                    qualifyNameAttr(el, "android:name", oldPkg)
+                    if (el.tagName == "activity-alias") {
+                        qualifyNameAttr(el, "android:targetActivity", oldPkg)
+                    }
                 }
             }
 
             // 2. Rename package & app label, drop system-only / SDK-36+ attributes unsupported by patcher's aapt2 framework
-            manifest.setAttribute("package", newPkg)
+            if (isRenamingPackage) {
+                manifest.setAttribute("package", newPkg)
+            }
             application.removeAttribute("android:requiredForAllUsers")
             application.removeAttribute("android:intentMatchingFlags")
             for (el in application.childElements()) {
@@ -117,51 +128,53 @@ private val gmsCoreManifestPatch = resourcePatch(
             }
 
             // 3. Collect and rename all declared <permission> names to avoid collision with stock Google App
-            val permPrefix = "$vendor.gsa."
-            for (el in manifest.childElements()) {
-                if (el.tagName == "permission") {
-                    val name = el.getAttribute("android:name")
-                    if (name.isNotEmpty()) {
-                        val newName = if (name.startsWith(oldPkg)) {
-                            name.replaceFirst(oldPkg, newPkg)
-                        } else {
-                            permPrefix + name
-                        }
-                        renamedPermissions[name] = newName
-                        el.setAttribute("android:name", newName)
-                    }
-                }
-            }
-
-            // Update <uses-permission> and component permission attributes referencing renamed permissions
-            for (el in manifest.childElements()) {
-                if (el.tagName == "uses-permission" || el.tagName == "uses-permission-sdk-23") {
-                    val name = el.getAttribute("android:name")
-                    renamedPermissions[name]?.let { el.setAttribute("android:name", it) }
-                }
-            }
-
-            // 4. Rename all <provider> authorities to avoid collision with stock Google App
-            for (el in application.childElements()) {
-                for (attr in listOf("android:permission", "android:readPermission", "android:writePermission")) {
-                    val v = el.getAttribute(attr)
-                    if (v.isNotEmpty()) {
-                        renamedPermissions[v]?.let { el.setAttribute(attr, it) }
-                    }
-                }
-                if (el.tagName == "provider") {
-                    val rawAuth = el.getAttribute("android:authorities")
-                    if (rawAuth.isNotEmpty()) {
-                        val mapped = rawAuth.split(";").joinToString(";") { auth ->
-                            val newAuth = if (auth.startsWith(oldPkg)) {
-                                auth.replaceFirst(oldPkg, newPkg)
+            if (isRenamingPackage) {
+                val permPrefix = "$vendor.gsa."
+                for (el in manifest.childElements()) {
+                    if (el.tagName == "permission") {
+                        val name = el.getAttribute("android:name")
+                        if (name.isNotEmpty()) {
+                            val newName = if (name.startsWith(oldPkg)) {
+                                name.replaceFirst(oldPkg, newPkg)
                             } else {
-                                "$vendor.gsa.$auth"
+                                permPrefix + name
                             }
-                            renamedAuthorities[auth] = newAuth
-                            newAuth
+                            renamedPermissions[name] = newName
+                            el.setAttribute("android:name", newName)
                         }
-                        el.setAttribute("android:authorities", mapped)
+                    }
+                }
+
+                // Update <uses-permission> and component permission attributes referencing renamed permissions
+                for (el in manifest.childElements()) {
+                    if (el.tagName == "uses-permission" || el.tagName == "uses-permission-sdk-23") {
+                        val name = el.getAttribute("android:name")
+                        renamedPermissions[name]?.let { el.setAttribute("android:name", it) }
+                    }
+                }
+
+                // 4. Rename all <provider> authorities to avoid collision with stock Google App
+                for (el in application.childElements()) {
+                    for (attr in listOf("android:permission", "android:readPermission", "android:writePermission")) {
+                        val v = el.getAttribute(attr)
+                        if (v.isNotEmpty()) {
+                            renamedPermissions[v]?.let { el.setAttribute(attr, it) }
+                        }
+                    }
+                    if (el.tagName == "provider") {
+                        val rawAuth = el.getAttribute("android:authorities")
+                        if (rawAuth.isNotEmpty()) {
+                            val mapped = rawAuth.split(";").joinToString(";") { auth ->
+                                val newAuth = if (auth.startsWith(oldPkg)) {
+                                    auth.replaceFirst(oldPkg, newPkg)
+                                } else {
+                                    "$vendor.gsa.$auth"
+                                }
+                                renamedAuthorities[auth] = newAuth
+                                newAuth
+                            }
+                            el.setAttribute("android:authorities", mapped)
+                        }
                     }
                 }
             }
@@ -179,10 +192,12 @@ private val gmsCoreManifestPatch = resourcePatch(
                 queriesEl.appendChild(pkgEl)
             }
 
-            // 6. Add ReVanced GmsCore spoofing <meta-data>
-            setOrAddMetaData(doc, application, "$gmsPkg.SPOOFED_PACKAGE_NAME", ORIGINAL_PACKAGE)
-            setOrAddMetaData(doc, application, "$gmsPkg.SPOOFED_PACKAGE_SIGNATURE", GOOGLE_APP_SHA1)
-            setOrAddMetaData(doc, application, "$vendor.MICROG_PACKAGE_NAME", gmsPkg)
+            // 6. Add GmsCore / microG spoofing <meta-data> (used by ReVanced GmsCore & compatible forks)
+            if (vendor != "com.google") {
+                setOrAddMetaData(doc, application, "$gmsPkg.SPOOFED_PACKAGE_NAME", ORIGINAL_PACKAGE)
+                setOrAddMetaData(doc, application, "$gmsPkg.SPOOFED_PACKAGE_SIGNATURE", GOOGLE_APP_SHA1)
+                setOrAddMetaData(doc, application, "$vendor.MICROG_PACKAGE_NAME", gmsPkg)
+            }
 
             // 7. In Discover-only mode, strip duplicate launcher icons, widgets, Voice/Assistant/Car/IME services
             if (discoverOnly) {
@@ -313,15 +328,19 @@ val gmsCoreSupportPatch = bytecodePatch(
 
         // Also rewrite hardcoded multiprocess names (e.g. com.google.android.googlequicksearchbox:googleapp, :search, ...)
         // AND track their Java String.hashCode() so switch/if hashCode checks (like SatinMultiprocessRoot's gfxv.fk) stay valid!
-        val procPrefix = "$ORIGINAL_PACKAGE:"
         val procHashReplacements = mutableMapOf<Int, Int>()
-        for (str in classDefs.methodsByString.keys) {
-            if (str.startsWith(procPrefix)) {
-                val replaced = newPkg + str.substring(ORIGINAL_PACKAGE.length)
-                stringReplacements[str] = replaced
-                procHashReplacements[str.hashCode()] = replaced.hashCode()
+        if (newPkg != ORIGINAL_PACKAGE) {
+            val procPrefix = "$ORIGINAL_PACKAGE:"
+            for (str in classDefs.methodsByString.keys) {
+                if (str.startsWith(procPrefix)) {
+                    val replaced = newPkg + str.substring(ORIGINAL_PACKAGE.length)
+                    stringReplacements[str] = replaced
+                    procHashReplacements[str.hashCode()] = replaced.hashCode()
+                }
             }
         }
+        // Drop no-op replacements (e.g. when gmsCoreVendorGroupId == "com.google" for upstream microG)
+        stringReplacements.entries.removeAll { it.key == it.value }
 
         // Fast O(1) lookup via methodsByString instead of scanning every instruction of all 13 DEX files!
         val methodsByString = classDefs.methodsByString

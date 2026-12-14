@@ -1,10 +1,10 @@
 # gdiscover-revanced
 
-ReVanced patch bundle (`.rvp`) that lets you install a **side-by-side, Discover-only clone of the Google App** authenticated via **ReVanced GmsCore (`app.revanced.android.gms`)**, restoring native `-1` Google Discover swipe in third-party launchers (Lawnchair, Nova, etc.) on unrooted Android — **without downgrading the stock Google App, without root, and without Shizuku**.
+ReVanced patch bundle (`.rvp`) that builds a **side-by-side, Discover-only Google App package** authenticated via **GmsCore / microG**, restoring native `-1` Google Discover swipe in third-party launchers (Lawnchair, Nova, etc.) on unrooted Android — **without downgrading the stock Google App, without root, and without Shizuku**.
 
-## Background (Why Google App `17.83.19+` Broke Lawnfeed & Nova Companion)
+## Background
 
-In Google App `17.83.19`, Google tightened `com.google.android.apps.gsa.nowoverlayservice.DrawerOverlayService.onBind`:
+Starting with Google App `17.83.19`, Google tightened `com.google.android.apps.gsa.nowoverlayservice.DrawerOverlayService.onBind` in a way that broke Lawnfeed, Nova Google Companion, and other `FLAG_DEBUGGABLE` bridge apps (see [LawnchairLauncher/lawnfeed#18](https://github.com/LawnchairLauncher/lawnfeed/issues/18)):
 
 ```java
 // 17.32.82 (old):
@@ -17,11 +17,11 @@ boolean isAllowedDebug = (Build.TYPE.equals("userdebug") || Build.TYPE.equals("e
 if (!isSystem && !isAllowedDebug) reject();
 ```
 
-On production unrooted `user` builds, `FLAG_DEBUGGABLE` companions (`Lawnfeed 4`, `Nova Google Companion`) can no longer bind to the stock Google App (see [LawnchairLauncher/lawnfeed#18](https://github.com/LawnchairLauncher/lawnfeed/issues/18)).
+On production unrooted `user` builds, `FLAG_DEBUGGABLE` companions can no longer bind to the stock Google App.
 
 ### How These Patches Solve It
 
-Your stock `com.google.android.googlequicksearchbox` (`17.83.19+`) stays **100% untouched and auto-updating** for Search, Gemini, Voice, Lens, and Pixel Weather. Alongside it, this bundle patches a Google App APK into `app.revanced.android.googlequicksearchbox` using your existing ReVanced GmsCore installation.
+Your stock `com.google.android.googlequicksearchbox` (`17.83.19+`) stays **100% untouched and auto-updating** for Search, Gemini, Voice, Lens, and Pixel Weather. Alongside it, this bundle produces a dedicated, Discover-only Google App package (`app.revanced.android.googlequicksearchbox` by default) authenticated through GmsCore / microG that third-party launchers can bind to directly.
 
 ## Included Patches
 
@@ -31,46 +31,45 @@ Your stock `com.google.android.googlequicksearchbox` (`17.83.19+`) stays **100% 
 
 2. **`GmsCore support`**
    - Options:
-     - `gmsCoreVendorGroupId` (default: `app.revanced`)
+     - `gmsCoreVendorGroupId` (default: `app.revanced`; presets included for `app.revanced` [ReVanced GmsCore](https://github.com/ReVanced/GmsCore), `com.google` [upstream microG GmsCore](https://github.com/microg/GmsCore), and `com.mgoogle`)
      - `packageName` (default: `app.revanced.android.googlequicksearchbox`)
-     - `discoverOnly` (default: `true` — hides duplicate launcher icons, strips AppWidgets, Voice/Hotword/Assistant/Car/IME services, and Assistant/Search implicit intent filters so the clone stays invisible and never conflicts with stock Google App)
-   - Renames `<manifest package>`, all `<permission>` declarations/references, and all `<provider>` authorities to install cleanly alongside stock Google App.
-   - Injects `SPOOFED_PACKAGE_NAME`, `SPOOFED_PACKAGE_SIGNATURE`, and `MICROG_PACKAGE_NAME` metadata for `app.revanced.android.gms`.
-   - Rewrites GMS package/authority/account-type (`com.google` → `app.revanced`) strings and multiprocess names (`com.google.android.googlequicksearchbox:*`) along with their Java `String.hashCode()` literals.
+     - `discoverOnly` (default: `true` — hides duplicate launcher icons, strips AppWidgets, Voice/Hotword/Assistant/Car/IME services, and Assistant/Search implicit intent filters so only the Discover overlay runs and nothing conflicts with the stock Google App)
+   - Renames `<manifest package>`, all `<permission>` declarations/references, and all `<provider>` authorities when installing side-by-side.
+   - Injects `SPOOFED_PACKAGE_NAME`, `SPOOFED_PACKAGE_SIGNATURE`, and `MICROG_PACKAGE_NAME` metadata for ReVanced GmsCore / compatible forks.
+   - Rewrites GMS package/authority/account-type strings and multiprocess names (`com.google.android.googlequicksearchbox:*`) along with their Java `String.hashCode()` literals.
    - Bypasses `GooglePlayServicesUtilLight.isGooglePlayServicesAvailable`, `GoogleSignatureVerifier`, and the GMS Compliance component-disablement kill-switch.
    - Strips Android 17 (SDK 37)-only XML attributes/refs (`intentMatchingFlags`, `<memory-budget>`, `voice_interaction_service` assist attrs, `values-v37` private color refs) so `aapt2` links cleanly on SDK 35 frameworks.
 
 ## Prerequisites
 
-- **ReVanced GmsCore** (`app.revanced.android.gms`) installed and signed into your Google account (the same MicroG used by YouTube ReVanced).
-- A **monolithic** (non-split) Google App APK (`com.google.android.googlequicksearchbox`), e.g.:
-  - Pulled directly from your device's system partition via `adb pull /product/priv-app/Velvet/Velvet.apk`, or
-  - Downloaded as a monolithic `nodpi` / `arm64-v8a` APK from APKMirror.
-  - Verified on both `17.32.82.sa.arm64` and `17.83.19.sa.arm64`.
+- A GmsCore / microG installation signed into your Google account:
+  - **[ReVanced GmsCore](https://github.com/ReVanced/GmsCore)** (`app.revanced.android.gms`) — recommended on stock Android alongside Google Play Services (works out of the box with default options).
+  - **[microG GmsCore](https://github.com/microg/GmsCore)** (`com.google.android.gms`) — supported on microG ROMs with signature spoofing by setting `gmsCoreVendorGroupId` to `com.google` (and optionally setting `packageName` to `com.google.android.googlequicksearchbox` if not installing side-by-side).
+- A **monolithic** (non-split) Google App APK (`com.google.android.googlequicksearchbox`) — verified on both `17.32.82.sa.arm64` and `17.83.19.sa.arm64`. ReVanced Manager will automatically locate the APK on APKMirror when you go to patch it, or you can pull `/product/priv-app/Velvet/Velvet.apk` via `adb`.
 
 ## Usage
 
 ### Option 1: ReVanced Manager (`v2.6+`)
 
 **Remote auto-updating source (recommended):**
-1. Open **ReVanced Manager → Settings → Patch bundles → `+` → Enter URL**.
-2. Paste:
+1. Open **ReVanced Manager** → **Patches** tab → tap the **pencil button** (bottom right) → **Add patches**.
+2. Select **Enter URL** and press **Next**.
+3. Paste:
    ```text
    https://raw.githubusercontent.com/itseyesack/gdiscover-revanced/main/patches-bundle.json
    ```
-3. Go to **Patcher → Select an app → Storage** and choose your monolithic Google App APK.
-4. Ensure **`Allow third-party launchers`** and **`GmsCore support`** are selected, then patch & install.
+4. Tap **Add**.
+5. Select **Google** (`com.google.android.googlequicksearchbox`) to patch — ReVanced Manager will automatically find the APK on APKMirror for you to download.
+6. Ensure **`Allow third-party launchers`** and **`GmsCore support`** are selected, then patch & install.
 
 **Local file import:**
-- Download `gdiscover-revanced-x.y.z.rvp` from [Releases](https://github.com/itseyesack/gdiscover-revanced/releases) and import it via **Settings → Patch bundles → `+` → Select from storage**.
+- Download `gdiscover-revanced-x.y.z.rvp` from [Releases](https://github.com/itseyesack/gdiscover-revanced/releases) and add it via **Patches** tab → **pencil button** → **Add patches** → **Select from storage**.
 
-> **Memory note:** Google App is ~300 MB with 13–16 DEX files. If your phone runs out of memory patching it inside ReVanced Manager, use `revanced-cli` on desktop below with the exact same `.rvp` bundle.
-
-### Option 2: `revanced-cli` (`v6.0+`) on Desktop (Fastest & Most Reliable)
+### Option 2: `revanced-cli` (`v6.0+`) on Desktop
 
 ```bash
 java -Xmx8g -jar revanced-cli-6.0.0-all.jar patch \
-  -p gdiscover-revanced-1.0.0.rvp -b \
+  -p gdiscover-revanced-1.0.1.rvp -b \
   -o google-discover-microg.apk \
   Velvet.apk
 
@@ -79,7 +78,7 @@ adb install google-discover-microg.apk
 
 ### Connecting Your Launcher
 
-- **Lawnchair:** Select **Google Discover (MicroG)** (`app.revanced.android.googlequicksearchbox`) under **Home screen → Feed provider** (with **Ignore feed whitelist** enabled if your Lawnchair build doesn't whitelist it yet).
+- **Lawnchair:** Select **Google Discover (MicroG)** (`app.revanced.android.googlequicksearchbox`) under **Home screen → Feed provider** (enable **Ignore feed whitelist** if using a build without [LawnchairLauncher/lawnchair#7694](https://github.com/LawnchairLauncher/lawnchair/pull/7694)).
 - Any third-party launcher that lets you pick a `com.android.launcher3.WINDOW_OVERLAY` feed provider can bind directly to `app.revanced.android.googlequicksearchbox`.
 
 ## Building from Source
