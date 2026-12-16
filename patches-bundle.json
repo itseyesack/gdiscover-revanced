@@ -1,6 +1,6 @@
 {
-  "version": "v1.0.1",
-  "created_at": "2026-12-14T17:28:45",
-  "description": "Allow third-party launchers + ReVanced GmsCore support for side-by-side Google App Discover (-1) integration.",
-  "download_url": "https://github.com/itseyesack/gdiscover-revanced/releases/download/v1.0.1/gdiscover-revanced-1.0.1.rvp"
+  "version": "v1.1.0",
+  "created_at": "2026-12-16T12:02:10",
+  "description": "Allow third-party launchers + GmsCore support + launcher-relay for card link launches (Android 17 QPR2 BAL).",
+  "download_url": "https://github.com/itseyesack/gdiscover-revanced/releases/download/v1.1.0/gdiscover-revanced-1.1.0.rvp"
 }
