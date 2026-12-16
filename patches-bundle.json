@@ -1,6 +1,6 @@
 {
   "version": "v1.1.0",
-  "created_at": "2026-12-16T23:14:00",
+  "created_at": "2026-12-16T23:19:29",
   "description": "Allow third-party launchers + GmsCore support + Discover feed pagination fix + launcher-relay for card link launches (Android 17 QPR2 BAL).",
   "download_url": "https://github.com/itseyesack/gdiscover-revanced/releases/download/v1.1.0/gdiscover-revanced-1.1.0.rvp"
 }
