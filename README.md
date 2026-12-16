@@ -40,6 +40,13 @@ Your stock `com.google.android.googlequicksearchbox` (`17.83.19+`) stays **100% 
    - Bypasses `GooglePlayServicesUtilLight.isGooglePlayServicesAvailable`, `GoogleSignatureVerifier`, and the GMS Compliance component-disablement kill-switch.
    - Strips Android 17 (SDK 37)-only XML attributes/refs (`intentMatchingFlags`, `<memory-budget>`, `voice_interaction_service` assist attrs, `values-v37` private color refs) so `aapt2` links cleanly on SDK 35 frameworks.
 
+3. **`Fix Discover feed pagination`**
+   - Enables the `com.google.android.libraries.search.googleapp.device` Phenotype boolean flag `"45619465"` (`true` by default on `17.83+`, `false` in unauthenticated `17.32.x` builds).
+   - Preserves stable `topLevelContentId`s so scroll anchor lookup succeeds when paging past Page 1 instead of stalling the bottom spinner or resetting scroll position when scrolling back up.
+
+4. **`Launcher relay for link launches`**
+   - On Android 17 QPR2+, relays `http`/`https` card-tap `startActivity` calls over `ILauncherOverlayCallback` (transaction code `30`) so compatible launchers perform the launch under the exempt home-app UID, falling back to direct launch on unsupported launchers or pre-QPR2 Android.
+
 ## Prerequisites
 
 - A GmsCore / microG installation signed into your Google account:
@@ -60,7 +67,7 @@ Your stock `com.google.android.googlequicksearchbox` (`17.83.19+`) stays **100% 
    ```
 4. Tap **Add**.
 5. Select **Google** (`com.google.android.googlequicksearchbox`) to patch — ReVanced Manager will automatically find the APK on APKMirror for you to download.
-6. Ensure **`Allow third-party launchers`** and **`GmsCore support`** are selected, then patch & install.
+6. Ensure **`Allow third-party launchers`**, **`Fix Discover feed pagination`**, **`GmsCore support`**, and **`Launcher relay for link launches`** are selected, then patch & install.
 
 **Local file import:**
 - Download `gdiscover-revanced-x.y.z.rvp` from [Releases](https://github.com/itseyesack/gdiscover-revanced/releases) and add it via **Patches** tab → **pencil button** → **Add patches** → **Select from storage**.
@@ -69,7 +76,7 @@ Your stock `com.google.android.googlequicksearchbox` (`17.83.19+`) stays **100% 
 
 ```bash
 java -Xmx8g -jar revanced-cli-6.0.0-all.jar patch \
-  -p gdiscover-revanced-1.0.1.rvp -b \
+  -p gdiscover-revanced-1.1.0.rvp -b \
   -o google-discover-microg.apk \
   Velvet.apk
 
@@ -91,7 +98,7 @@ Requires **JDK 17+** and **Android SDK** (`ANDROID_HOME` with `build-tools` inst
 
 Output bundle (containing both JVM `.class` files for `revanced-cli` and `classes.dex` for ReVanced Manager):
 ```text
-patches/build/libs/gdiscover-revanced-1.0.0.rvp
+patches/build/libs/gdiscover-revanced-1.1.0.rvp
 ```
 
 ## License
