@@ -7,7 +7,9 @@ plugins {
 }
 
 group = "app.revanced.discover"
-version = (findProperty("releaseVersion") as String?)?.removePrefix("v")?.ifBlank { null } ?: "1.0.0"
+version = (findProperty("releaseVersion") as String?)?.removePrefix("v")?.ifBlank { null }
+    ?: (findProperty("version") as String?)?.ifBlank { null }
+    ?: "1.0.0"
 
 val revancedCliVersion = "6.0.0"
 val revancedCliUrl =
@@ -87,7 +89,7 @@ kotlin {
 
 tasks.named<Jar>("jar") {
     archiveBaseName.set("gdiscover-revanced")
-    archiveExtension.set("rvp")
+    archiveClassifier.set("jvm")
     manifest {
         attributes["Name"] = "Google Discover MicroG Patches"
         attributes["Description"] =
@@ -105,10 +107,18 @@ tasks.named<Jar>("jar") {
 val buildRvp by tasks.registering {
     group = "build"
     description = "Builds .rvp bundle containing both JVM .class files (revanced-cli) and classes.dex (ReVanced Manager)"
-    dependsOn(tasks.named("jar"))
+    val jarTask = tasks.named<Jar>("jar")
+    val jvmJarFile = jarTask.map { it.archiveFile.get().asFile }
+    val outRvpFile = layout.buildDirectory.file("libs/gdiscover-revanced-${project.version}.rvp")
+    inputs.file(jvmJarFile)
+    outputs.file(outRvpFile)
+    dependsOn(jarTask)
 
     doLast {
-        val rvpFile = tasks.named<Jar>("jar").get().archiveFile.get().asFile
+        val srcJar = jvmJarFile.get()
+        val rvpFile = outRvpFile.get().asFile
+        srcJar.copyTo(rvpFile, overwrite = true)
+
         val dexOutDir = layout.buildDirectory.dir("revanced-dex").get().asFile
         dexOutDir.deleteRecursively()
         dexOutDir.mkdirs()

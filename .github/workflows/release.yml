@@ -71,7 +71,7 @@ jobs:
           {
             "version": "${TAG}",
             "created_at": "${CREATED}",
-            "description": "Allow third-party launchers + ReVanced GmsCore support for side-by-side Google App Discover (-1) integration.",
+            "description": "Allow third-party launchers + GmsCore support + Discover feed pagination fix + launcher-relay for card link launches (Android 17 QPR2 BAL).",
             "download_url": "${URL}"
           }
           EOF

@@ -165,11 +165,11 @@ val qprLauncherRelayPatch = bytecodePatch(
             throw PatchException("Relay target body shape changed; refusing to rebuild")
         }
 
-        // Rebuild the implementation with a wider window. Parameter registers sit at the
-        // END of the window, so all references are absolute (the snippet compiler passes
-        // vN through unchanged but misbinds pN). Scratch: v0 relayed flag, v1 chain,
-        // v2/v3 parcels, v4 code/reply, v5/v6 payload Bundle + keys.
-        val total = origImpl.registerCount + 8
+        // Rebuild the implementation with fixed 9 registers: v0..v5 scratch, v6..v8 params
+        // (total - 3 .. total - 1). Using a fixed count keeps all 4-bit register ops (iget-object,
+        // invoke-*) safely under v16 regardless of original method register count. Scratch: v0 relayed
+        // flag, v1 chain, v2/v3 parcels, v4 code/tx/reply, v5 keys/Intent flags.
+        val total = 9
         val thisR = total - 3
         val intentR = total - 2
         val bundleR = total - 1
@@ -233,12 +233,17 @@ val qprLauncherRelayPatch = bytecodePatch(
 
             invoke-interface {v1, v4, v2, v3, v0}, Landroid/os/IBinder;->transact(ILandroid/os/Parcel;Landroid/os/Parcel;I)Z
 
+            move-result v4
+
+            if-eqz v4, :recycle_relay
+
             invoke-virtual {v3}, Landroid/os/Parcel;->readException()V
 
             invoke-virtual {v3}, Landroid/os/Parcel;->readInt()I
 
             move-result v4
 
+            :recycle_relay
             invoke-virtual {v2}, Landroid/os/Parcel;->recycle()V
 
             invoke-virtual {v3}, Landroid/os/Parcel;->recycle()V
@@ -298,17 +303,16 @@ val qprLauncherRelayPatch = bytecodePatch(
             if (oneArgImpl != null &&
                 oneArgImpl.instructions.none { it is com.android.tools.smali.dexlib2.builder.BuilderOffsetInstruction }
             ) {
-                val oTotal = oneArgImpl.registerCount
-                val oThis = oTotal - 2
-                val oIntent = oTotal - 1
+                // Fixed 3 registers (v0 = null bundle, v1 = this, v2 = Intent) so 2-register
+                // methods with zero locals never have v0 (this) clobbered.
                 val delegate = """
                     const/4 v0, 0x0
 
-                    invoke-virtual {v$oThis, v$oIntent, v0}, ${f.target.type}->startActivity(Landroid/content/Intent;Landroid/os/Bundle;)V
+                    invoke-virtual {v1, v2, v0}, ${f.target.type}->startActivity(Landroid/content/Intent;Landroid/os/Bundle;)V
 
                     return-void
                 """.trimIndent()
-                val oneArgNew = MutableMethodImplementation(oTotal)
+                val oneArgNew = MutableMethodImplementation(3)
                 oneArgNew.addInstructions(0, delegate.toInstructions(oneArg))
                 oneArg.setImplementation(oneArgNew)
             }
